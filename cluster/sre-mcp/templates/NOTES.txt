@@ -1,0 +1,17 @@
+Token audience and Teleport app URI for this cluster:
+
+  {{ include "sre-mcp.uri" . }}
+
+1. Your API server must accept Teleport tokens for this audience
+   (docs/kubernetes-trust.md).
+2. Register the app: sed s/KUBE_CLUSTER/{{ .Values.kubeCluster }}/g cluster/mcp-app.yaml | tctl create -f
+{{- if .Values.remediateNamespaces }}
+
+Namespaces the agent may change after approval:
+{{- range .Values.remediateNamespaces }}
+  {{ . }}{{ if not (lookup "v1" "Namespace" "" .) }}  (does not exist yet; skipped){{ end }}
+{{- end }}
+{{- else }}
+
+No namespaces are open to changes yet. Set remediateNamespaces.
+{{- end }}

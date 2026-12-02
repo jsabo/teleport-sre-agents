@@ -1,0 +1,61 @@
+# Roles for SRE agents. Apply with: tctl create -f teleport/roles.yaml
+#
+# sre-agent          held by the agent: read every cluster it is pointed at,
+#                    call the LLM Gateway, and request sre-agent-write.
+# sre-agent-write    the write tools on the Kubernetes MCP servers. Never held
+#                    standing; requested per change and approved by a human.
+# sre-agent-approver held by the people who approve those changes.
+kind: role
+version: v8
+metadata:
+  name: sre-agent
+  description: Read-only Kubernetes access for SRE agents, plus the right to request sre-agent-write.
+spec:
+  allow:
+    # Clusters the agents investigate. Label the clusters you enroll.
+    kubernetes_labels:
+      sre-agent: enabled
+    kubernetes_groups: [sre-agent-view]
+    kubernetes_resources:
+      - kind: '*'
+        api_group: '*'
+        namespace: '*'
+        name: '*'
+        verbs: [get, list, watch]
+    # The LLM Gateway, and nothing else in App Access.
+    app_labels_expression: labels["teleport.internal/beams/app-type"] == "llm"
+    request:
+      search_as_roles: [sre-agent-write]
+      max_duration: 15m
+      reason:
+        mode: required
+  deny: {}
+---
+kind: role
+version: v8
+metadata:
+  name: sre-agent-write
+  description: Write tools on the SRE agents' Kubernetes MCP servers. Requested per change.
+spec:
+  allow:
+    app_labels:
+      sre-agent: enabled
+      teleport.internal/app-sub-kind: mcp
+    mcp:
+      tools:
+        - resources_get
+        - resources_create_or_update
+        - resources_scale
+        - pods_delete
+  deny: {}
+---
+kind: role
+version: v8
+metadata:
+  name: sre-agent-approver
+  description: Approve or deny the SRE agents' change requests.
+spec:
+  allow:
+    review_requests:
+      roles: [sre-agent-write]
+  deny: {}

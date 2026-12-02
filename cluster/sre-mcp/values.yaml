@@ -1,0 +1,23 @@
+# Namespaces the SRE agent may change once a human approves a request.
+# Edit this list and run `helm upgrade` to change it. Namespaces that don't
+# exist yet are skipped; re-run the upgrade after creating them.
+remediateNamespaces: []
+
+# This cluster's name in Teleport (tsh kube ls). Required. It names the
+# Service, so every cluster's MCP app has its own URI, and so its own token
+# audience: a token minted for one cluster is refused by the others.
+kubeCluster: ""
+
+# Your Teleport proxy, which is the OIDC issuer of the tokens. Required.
+teleportProxy: ""   # e.g. teleport.example.com
+
+# The Kubernetes group your API server maps the Teleport role sre-agent-write
+# to. It depends on the prefix you configured (see docs/kubernetes-trust.md):
+# self-managed and EKS: "teleport-oidc:sre-agent-write"; AKS: "aks:jwt:sre-agent-write".
+writeGroup: "teleport-oidc:sre-agent-write"
+
+# The Kubernetes group the Teleport role sre-agent maps to for reads (its
+# kubernetes_groups). Bound to the built-in view ClusterRole.
+readGroup: sre-agent-view
+
+image: ghcr.io/containers/kubernetes-mcp-server:v0.1.3

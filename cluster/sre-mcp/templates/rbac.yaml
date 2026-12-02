@@ -1,0 +1,42 @@
+# What an approved change can touch: update and scale workloads, delete a pod.
+# No Secrets, no ConfigMaps, no RBAC.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sre-mcp-remediate
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale, statefulsets/scale]
+    verbs: [get, patch, update]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+{{- range .Values.remediateNamespaces }}
+{{- if lookup "v1" "Namespace" "" . }}
+---
+# Granted only while the caller's token carries an approved sre-agent-write.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sre-agent-write
+  namespace: {{ . }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: sre-mcp-remediate}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ $.Values.writeGroup | quote }}}
+{{- end }}
+{{- end }}
+---
+# Reads: Teleport impersonates this group for the sre-agent role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sre-agent-view
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ .Values.readGroup | quote }}}

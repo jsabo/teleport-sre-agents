@@ -1,0 +1,28 @@
+# The Teleport app for one cluster's sre-mcp server. Register once per
+# Kubernetes cluster, replacing KUBE_CLUSTER with the cluster's name in Teleport:
+#
+#   sed s/KUBE_CLUSTER/k8s-prod/g cluster/mcp-app.yaml | tctl create -f
+#
+# The URI is in-cluster DNS, so the Teleport Application Service that serves
+# this app must run in that cluster and select it (for example on
+# mcp-cluster: KUBE_CLUSTER). The Application Service must be v19 or later
+# for {{internal.id_token}}.
+kind: app
+version: v3
+metadata:
+  name: sre-mcp-KUBE_CLUSTER
+  description: Write path for SRE agents in KUBE_CLUSTER. Tools are granted per change by an approved request.
+  labels:
+    sre-agent: enabled
+    mcp-cluster: KUBE_CLUSTER
+    teleport.icon: mcp
+spec:
+  # Must match the chart's URI: it is also the token's audience.
+  uri: mcp+http://sre-mcp-KUBE_CLUSTER.sre-mcp.svc.cluster.local:8080/mcp
+  rewrite:
+    headers:
+      # A token signed by Teleport's OIDC issuer, for the caller, valid for at
+      # most 10 minutes. Its roles claim carries sre-agent-write only while an
+      # approved request is active.
+      - name: Authorization
+        value: "Bearer {{internal.id_token}}"

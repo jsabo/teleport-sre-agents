@@ -1,0 +1,71 @@
+# kubernetes-mcp-server requires a bearer token on every request and forwards
+# it to the Kubernetes API (passthrough). Teleport puts a short-lived token for
+# the caller in that header, so every call runs as the caller and the
+# Kubernetes audit log names them. The ServiceAccount has no permissions: a
+# request without a valid Teleport token can change nothing.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sre-mcp
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sre-mcp
+data:
+  config.toml: |
+    port = "8080"
+    stateless = true
+    toolsets = ["core"]
+    enabled_tools = ["resources_get", "resources_create_or_update", "resources_scale", "pods_delete"]
+    require_oauth = true
+    authorization_url = "https://{{ required "teleportProxy is required" .Values.teleportProxy }}"
+    oauth_audience = "{{ include "sre-mcp.uri" . }}"
+    cluster_auth_mode = "passthrough"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sre-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: sre-mcp}
+  template:
+    metadata:
+      labels: {app: sre-mcp}
+      annotations:
+        checksum/config: {{ .Values | toJson | sha256sum }}
+    spec:
+      serviceAccountName: sre-mcp
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: server
+          image: {{ .Values.image }}
+          args: ["--config", "/etc/kubernetes-mcp-server/config.toml"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kubernetes-mcp-server
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: sre-mcp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sre-mcp.service" . }}
+spec:
+  selector: {app: sre-mcp}
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,25 @@
+# Makes a self-managed Kubernetes API server accept tokens from Teleport's
+# OIDC issuer, for one audience: this cluster's sre-mcp app URI.
+# Pass it with kube-apiserver --authentication-config=<path>.
+# The API server reloads the file when it changes; adding the flag needs a
+# restart. Kubernetes 1.30-1.33: use apiVersion apiserver.config.k8s.io/v1beta1.
+#
+# Replace TELEPORT_PROXY and KUBE_CLUSTER. Everything else is fixed:
+# username = the Teleport user, groups = the Teleport roles on the caller's
+# certificate, both prefixed so no Teleport name can become an existing
+# Kubernetes user or group: neither a built-in one such as system:masters, nor
+# one Teleport's own agents bind (those start with "teleport:").
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthenticationConfiguration
+jwt:
+  - issuer:
+      url: https://TELEPORT_PROXY
+      audiences:
+        - mcp+http://sre-mcp-KUBE_CLUSTER.sre-mcp.svc.cluster.local:8080/mcp
+    claimMappings:
+      username:
+        claim: sub
+        prefix: "teleport-oidc:"
+      groups:
+        claim: roles
+        prefix: "teleport-oidc:"
