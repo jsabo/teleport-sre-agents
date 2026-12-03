@@ -17,7 +17,13 @@ data:
     port = "8080"
     stateless = true
     toolsets = ["core"]
-    enabled_tools = ["resources_get", "resources_create_or_update", "resources_scale", "pods_delete"]
+    # Teleport shows each caller only the tools its roles allow:
+    # sre-agent the reads, an approved sre-agent-write the last three.
+    enabled_tools = [
+      "events_list", "namespaces_list", "nodes_top", "pods_get", "pods_list",
+      "pods_list_in_namespace", "pods_log", "pods_top", "resources_get", "resources_list",
+      "resources_create_or_update", "resources_scale", "pods_delete",
+    ]
     require_oauth = true
     authorization_url = "https://{{ required "teleportProxy is required" .Values.teleportProxy }}"
     oauth_audience = "{{ include "sre-mcp.uri" . }}"
@@ -47,6 +53,9 @@ spec:
             - containerPort: 8080
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 20
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           resources:
             requests: {cpu: 50m, memory: 64Mi}

@@ -1,0 +1,28 @@
+# The demo namespaces, one per failure. List them in remediateNamespaces
+# (cluster/sre-mcp) so the agent may fix them once a request is approved.
+# Create them before installing the chart:
+#
+#   kubectl apply -f demo/scenarios/00-namespaces.yaml
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-oomkill}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-image-pull}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-disk-full}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-bad-config}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-readiness}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-pending}

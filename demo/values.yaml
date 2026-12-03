@@ -1,0 +1,9 @@
+# Helm values that open the demo namespaces to approved changes. Use with
+# the sre-mcp chart: helm upgrade --install sre-mcp cluster/sre-mcp -f demo/values.yaml ...
+remediateNamespaces:
+  - demo-oomkill
+  - demo-image-pull
+  - demo-disk-full
+  - demo-bad-config
+  - demo-readiness
+  - demo-pending

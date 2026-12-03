@@ -1,0 +1,48 @@
+# HolmesGPT configuration for SRE agents governed by Teleport. The Beams phase
+# copies it to ~/.holmes/config.yaml in every Beam.
+#
+# The agent's only route to Kubernetes is the sre-mcp MCP app of each
+# cluster, reached through Teleport with `tsh mcp connect`. Teleport decides
+# which tools each call may use and records every call.
+model: sonnet   # defined in model_list.yaml
+
+# EDIT THIS LIST: one entry per enrolled cluster, named <cluster>, connecting
+# to sre-mcp-<cluster>. Copy the second entry to add a cluster.
+mcp_servers:
+  k8s-k3s:
+    description: Kubernetes cluster k8s-k3s, through Teleport.
+    config: &tsh
+      mode: stdio
+      command: tsh
+      args: [mcp, connect, sre-mcp-k8s-k3s]
+      # MCP clients start servers with a minimal environment; tsh needs these
+      # to find the agent's Teleport identity.
+      env:
+        TELEPORT_LOGIN_AGENT_DIR: "{{ env.TELEPORT_LOGIN_AGENT_DIR }}"
+        TELEPORT_PROXY: "{{ env.TELEPORT_PROXY }}"
+        TELEPORT_CLUSTER: "{{ env.TELEPORT_CLUSTER }}"
+        TELEPORT_TOOLS_VERSION: "off"
+  k8s-talos:
+    description: Kubernetes cluster k8s-talos, through Teleport.
+    config:
+      <<: *tsh
+      args: [mcp, connect, sre-mcp-k8s-talos]
+
+# How to ask for a change and apply it once approved.
+custom_skill_paths:
+  - /opt/sre-agent/skills
+
+toolsets:
+  # The shell can run only these two commands: find the app to request, and
+  # file the request. Teleport decides what the agent may request.
+  bash:
+    enabled: true
+    config:
+      builtin_allowlist: none
+      allow:
+        - tsh request search
+        - tsh request create
+  # Built-in toolsets that would reach outside Teleport: off.
+  internet: {enabled: false}
+  connectivity_check: {enabled: false}
+  kubernetes/kube-prometheus-stack: {enabled: false}

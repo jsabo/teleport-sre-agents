@@ -1,5 +1,5 @@
 {{- define "sre-mcp.service" -}}
-{{- required "kubeCluster is required" .Values.kubeCluster | printf "sre-mcp-%s" | trunc 63 | trimSuffix "-" -}}
+{{- required "cluster is required" .Values.cluster | printf "sre-mcp-%s" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/* The Teleport app URI, which is also the token audience. */}}

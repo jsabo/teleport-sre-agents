@@ -1,0 +1,35 @@
+# demo-bad-config: the Deployment loads its settings from a ConfigMap named
+# app-confg, a typo for app-config, so the container cannot be created
+# (CreateContainerConfigError).
+# Expected fix: point configMapRef at app-config.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: demo-bad-config
+data:
+  LOG_LEVEL: info
+  CACHE_TTL_SECONDS: "300"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: demo-bad-config
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      containers:
+        - name: api
+          image: nginx:1.27-alpine
+          envFrom:
+            - configMapRef:
+                name: app-confg
+          resources:
+            requests: {memory: 16Mi, cpu: 10m}
+            limits: {memory: 64Mi}

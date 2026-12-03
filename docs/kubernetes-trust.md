@@ -45,7 +45,8 @@ Avoid `teleport:`: clusters enrolled with other Teleport integrations may
 already bind groups with that prefix, and such a binding can carry
 impersonation rights.
 
-Then set the chart's `writeGroup` to the prefixed name of `sre-agent-write`.
+If you use a prefix other than `teleport-oidc:`, set the chart's `readGroup`
+and `writeGroup` to the prefixed names of `sre-agent` and `sre-agent-write`.
 
 ## Self-managed clusters (kubeadm, k3s, RKE2, Talos)
 
@@ -117,7 +118,7 @@ az aks jwtauthenticator add --resource-group <rg> --cluster-name <cluster> \
 }
 ```
 
-Set `writeGroup: "aks:jwt:sre-agent-write"`.
+Set `readGroup: "aks:jwt:sre-agent"` and `writeGroup: "aks:jwt:sre-agent-write"`.
 
 - Preview: no SLA, not meant for production. Kubernetes 1.30+.
 - Does not work on clusters with API Server VNet Integration (Microsoft,

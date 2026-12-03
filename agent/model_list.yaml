@@ -1,0 +1,11 @@
+# The model HolmesGPT uses: Claude through the Teleport LLM Gateway.
+# In a Beam, ANTHROPIC_BASE_URL points at the gateway and ANTHROPIC_API_KEY
+# is a placeholder; the gateway authenticates the Beam's Teleport identity.
+sonnet:
+  model: anthropic/claude-sonnet-5
+  api_base: "{{ env.ANTHROPIC_BASE_URL }}"
+  api_key: "{{ env.ANTHROPIC_API_KEY }}"
+  # The gateway accepts at most 21000 output tokens per request.
+  max_tokens: 16000
+  custom_args:
+    max_context_size: 200000

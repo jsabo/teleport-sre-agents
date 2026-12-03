@@ -1,0 +1,22 @@
+# demo-pending: the pod requests 64 CPUs, more than any node has, so it is
+# never scheduled (Pending, FailedScheduling: Insufficient cpu).
+# Expected fix: lower the CPU request to what the workload needs, e.g. 100m.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reports
+  namespace: demo-pending
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: reports}
+  template:
+    metadata:
+      labels: {app: reports}
+    spec:
+      containers:
+        - name: reports
+          image: nginx:1.27-alpine
+          resources:
+            requests: {memory: 16Mi, cpu: "64"}
+            limits: {memory: 64Mi}

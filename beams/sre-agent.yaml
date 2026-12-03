@@ -1,0 +1,41 @@
+# The Beam image for the SRE agent: HolmesGPT and its configuration on top of
+# the default Beams image. Build or update it with:
+#
+#   tsh phase apply -f beams/sre-agent.yaml
+#
+# sre-agent-tools installs HolmesGPT. sre-agent adds the configuration from
+# agent/, so changing a config file rebuilds only that layer.
+version: v1
+metadata:
+  name: sre-agent-tools
+  from: default:v1
+commands:
+  - shell: >-
+      apt-get update -qq &&
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv
+  - shell: >-
+      python3 -m venv /opt/holmesgpt &&
+      /opt/holmesgpt/bin/pip install --quiet holmesgpt==0.49.0 &&
+      ln -sf /opt/holmesgpt/bin/holmes /usr/local/bin/holmes
+---
+version: v1
+metadata:
+  name: sre-agent
+  from: sre-agent-tools
+files:
+  - from: ../agent/config.yaml
+    to: /opt/sre-agent/config.yaml
+  - from: ../agent/model_list.yaml
+    to: /etc/holmes/config/model_list.yaml
+  - from: ../agent/skills/teleport-change-request/SKILL.md
+    to: /opt/sre-agent/skills/teleport-change-request/SKILL.md
+  - from: ../agent/holmesgpt.sh
+    to: /etc/profile.d/holmesgpt.sh
+services:
+  # Phases cannot write under /home, and HolmesGPT reads ~/.holmes/config.yaml,
+  # so each Beam puts it there when it starts.
+  - name: holmes-config
+    type: pre-start
+    context: user
+    command: install
+    args: [-D, -m, "0644", /opt/sre-agent/config.yaml, /home/beams/.holmes/config.yaml]

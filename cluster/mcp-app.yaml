@@ -1,7 +1,7 @@
 # The Teleport app for one cluster's sre-mcp server. Register once per
 # Kubernetes cluster, replacing KUBE_CLUSTER with the cluster's name in Teleport:
 #
-#   sed s/KUBE_CLUSTER/k8s-prod/g cluster/mcp-app.yaml | tctl create -f
+#   sed s/KUBE_CLUSTER/k8s-prod/g cluster/mcp-app.yaml | tctl create
 #
 # The URI is in-cluster DNS, so the Teleport Application Service that serves
 # this app must run in that cluster and select it (for example on
@@ -11,7 +11,7 @@ kind: app
 version: v3
 metadata:
   name: sre-mcp-KUBE_CLUSTER
-  description: Write path for SRE agents in KUBE_CLUSTER. Tools are granted per change by an approved request.
+  description: Kubernetes tools for SRE agents in KUBE_CLUSTER. Reads standing; writes per approved request.
   labels:
     sre-agent: enabled
     mcp-cluster: KUBE_CLUSTER

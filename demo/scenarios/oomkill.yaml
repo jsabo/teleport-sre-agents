@@ -1,0 +1,23 @@
+# demo-oomkill: the container holds 200 MiB in memory and its limit is 128Mi,
+# so the kernel kills it on every start (OOMKilled, CrashLoopBackOff).
+# Expected fix: raise the memory limit above 200Mi.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: demo-oomkill
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: checkout}
+  template:
+    metadata:
+      labels: {app: checkout}
+    spec:
+      containers:
+        - name: checkout
+          image: python:3.13-alpine
+          command: [python, -c, "import time; cache = bytearray(200 * 2**20); print('cache warm'); time.sleep(10**9)"]
+          resources:
+            requests: {memory: 64Mi, cpu: 10m}
+            limits: {memory: 128Mi}

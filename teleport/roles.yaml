@@ -1,29 +1,34 @@
 # Roles for SRE agents. Apply with: tctl create -f teleport/roles.yaml
 #
-# sre-agent          held by the agent: read every cluster it is pointed at,
-#                    call the LLM Gateway, and request sre-agent-write.
-# sre-agent-write    the write tools on the Kubernetes MCP servers. Never held
+# sre-agent          held by the agent: read tools on every cluster's sre-mcp
+#                    app, the LLM Gateway, and the right to request
+#                    sre-agent-write.
+# sre-agent-write    the write tools on one cluster's sre-mcp app. Never held
 #                    standing; requested per change and approved by a human.
 # sre-agent-approver held by the people who approve those changes.
 kind: role
 version: v8
 metadata:
   name: sre-agent
-  description: Read-only Kubernetes access for SRE agents, plus the right to request sre-agent-write.
+  description: Read tools on the SRE agents' Kubernetes MCP servers, plus the right to request sre-agent-write.
 spec:
   allow:
-    # Clusters the agents investigate. Label the clusters you enroll.
-    kubernetes_labels:
-      sre-agent: enabled
-    kubernetes_groups: [sre-agent-view]
-    kubernetes_resources:
-      - kind: '*'
-        api_group: '*'
-        namespace: '*'
-        name: '*'
-        verbs: [get, list, watch]
-    # The LLM Gateway, and nothing else in App Access.
-    app_labels_expression: labels["teleport.internal/beams/app-type"] == "llm"
+    # The sre-mcp apps, and the LLM Gateway. Nothing else in App Access.
+    app_labels_expression: >-
+      labels["teleport.internal/beams/app-type"] == "llm" ||
+      (labels["sre-agent"] == "enabled" && labels["teleport.internal/app-sub-kind"] == "mcp")
+    mcp:
+      tools:
+        - events_list
+        - namespaces_list
+        - nodes_top
+        - pods_get
+        - pods_list
+        - pods_list_in_namespace
+        - pods_log
+        - pods_top
+        - resources_get
+        - resources_list
     request:
       search_as_roles: [sre-agent-write]
       max_duration: 15m
@@ -43,7 +48,6 @@ spec:
       teleport.internal/app-sub-kind: mcp
     mcp:
       tools:
-        - resources_get
         - resources_create_or_update
         - resources_scale
         - pods_delete

@@ -1,0 +1,32 @@
+# demo-disk-full: the service writes a 64 MiB index to its cache volume, which
+# is capped at 16Mi, so the write fails with "No space left on device" and the
+# container crash-loops.
+# Expected fix: raise the cache volume's sizeLimit above 64Mi.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search
+  namespace: demo-disk-full
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: search}
+  template:
+    metadata:
+      labels: {app: search}
+    spec:
+      containers:
+        - name: search
+          image: python:3.13-alpine
+          command: [python, -c, "import time; open('/var/cache/search/index', 'wb').write(b'0' * 64 * 2**20); print('index built'); time.sleep(10**9)"]
+          resources:
+            requests: {memory: 32Mi, cpu: 10m}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/search
+      volumes:
+        - name: cache
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

@@ -4,7 +4,7 @@ Token audience and Teleport app URI for this cluster:
 
 1. Your API server must accept Teleport tokens for this audience
    (docs/kubernetes-trust.md).
-2. Register the app: sed s/KUBE_CLUSTER/{{ .Values.kubeCluster }}/g cluster/mcp-app.yaml | tctl create -f
+2. Register the app: sed s/KUBE_CLUSTER/{{ .Values.cluster }}/g cluster/mcp-app.yaml | tctl create
 {{- if .Values.remediateNamespaces }}
 
 Namespaces the agent may change after approval:
