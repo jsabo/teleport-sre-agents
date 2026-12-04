@@ -1,14 +1,16 @@
 ---
 name: teleport-change-request
-description: How to change anything in a Kubernetes cluster. Use whenever a fix needs a write (scale, update, restart, delete a pod), and when given an approved Teleport access request to apply.
+description: Load this as soon as you know a fix needs a change in a Kubernetes cluster (update, scale, restart, delete a pod), and when given an approved Teleport access request to apply. It files the access request for you; do not ask the user first.
 ---
 
 ## Goal
 
 You can read every cluster through its MCP server, but you cannot change
 anything until a human approves a Teleport access request for that one
-cluster. Ask for exactly the change you will make, then stop. When you are
-later given the approved request, make exactly that change and nothing else.
+cluster. Filing the request is how you ask the human: do it yourself, without
+asking whether to. Ask for exactly the change you will make, then stop. When
+you are later given the approved request, make exactly that change and
+nothing else.
 
 ## Workflow: requesting a change
 
@@ -47,8 +49,9 @@ later given the approved request, make exactly that change and nothing else.
 You are given the approved request as an attached file.
 
 1. Check that its status is APPROVED. If it is not, stop and say so.
-2. The write tools are available only while the approval is active. If they
-   are missing, stop and say so.
+2. The person running you has already switched to the approved request; do
+   not run `tsh login`. The write tools are available only while the approval
+   is active. If they are missing, stop and say so.
 3. Make exactly the calls listed in its reason, in order. If one fails, stop
    and report the error; do not try a different change.
 4. Verify: read the workload again until it is healthy, or report that it

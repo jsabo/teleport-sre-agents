@@ -6,15 +6,16 @@
 # which tools each call may use and records every call.
 model: sonnet   # defined in model_list.yaml
 
-# EDIT THIS LIST: one entry per enrolled cluster, named <cluster>, connecting
-# to sre-mcp-<cluster>. Copy the second entry to add a cluster.
+# One entry per enrolled cluster, named <cluster>, connecting to
+# sre-mcp-<cluster>. The quickstart cluster is demo; to add one, uncomment
+# the example and put the cluster's name in all three places.
 mcp_servers:
-  k8s-k3s:
-    description: Kubernetes cluster k8s-k3s, through Teleport.
+  demo:
+    description: Kubernetes cluster demo, through Teleport.
     config: &tsh
       mode: stdio
       command: tsh
-      args: [mcp, connect, sre-mcp-k8s-k3s]
+      args: [mcp, connect, sre-mcp-demo]
       # MCP clients start servers with a minimal environment; tsh needs these
       # to find the agent's Teleport identity.
       env:
@@ -22,11 +23,11 @@ mcp_servers:
         TELEPORT_PROXY: "{{ env.TELEPORT_PROXY }}"
         TELEPORT_CLUSTER: "{{ env.TELEPORT_CLUSTER }}"
         TELEPORT_TOOLS_VERSION: "off"
-  k8s-talos:
-    description: Kubernetes cluster k8s-talos, through Teleport.
-    config:
-      <<: *tsh
-      args: [mcp, connect, sre-mcp-k8s-talos]
+  # prod-east:
+  #   description: Kubernetes cluster prod-east, through Teleport.
+  #   config:
+  #     <<: *tsh
+  #     args: [mcp, connect, sre-mcp-prod-east]
 
 # How to ask for a change and apply it once approved.
 custom_skill_paths:

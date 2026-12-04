@@ -9,6 +9,7 @@ metadata:
   namespace: demo-disk-full
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: search}
   template:
