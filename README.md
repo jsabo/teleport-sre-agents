@@ -94,7 +94,7 @@ With SSO, map the roles in your identity provider instead. Then sign out and
 in again, so your certificate carries the new roles:
 
 ```bash
-tsh logout && tsh login --proxy=$PROXY
+tsh logout --proxy=$PROXY && tsh login --proxy=$PROXY
 ```
 
 ### 3. Create the demo cluster
@@ -149,7 +149,7 @@ tsh phase apply -f beams/sre-agent.yaml
 
 This builds a Beams phase, an image in two layers: `sre-agent-tools`
 installs HolmesGPT on the default Beams image, and `sre-agent` adds
-`agent/`. It takes about 2½ minutes. `agent/config.yaml` already lists the
+`agent/`. It takes about 2½ minutes. `agent/clusters.yaml` already lists the
 `demo` cluster.
 
 ## Run the demo
@@ -169,11 +169,12 @@ tsh beams add --phase=sre-agent --roles=sre-agent --no-share-connected-accounts
 In the Beam:
 
 1. **Investigate.** HolmesGPT reads the cluster, works out the root cause,
-   files one access request listing the exact changes, and stops with the
-   request ID.
+   files one access request listing the exact changes, and stops. It ends
+   with the request ID, when the request expires, and the command for
+   step 3.
 
    ```bash
-   holmes ask -n --refresh-toolsets "Find and fix what is broken in namespace demo-disk-full on cluster demo."
+   holmes ask -n --refresh-toolsets "Find what is broken in namespace demo-disk-full on cluster demo and file an access request for the fix."
    ```
 
 2. **Approve.** In the Web UI, open Access Requests, read the reason, and
@@ -183,15 +184,16 @@ In the Beam:
    tsh request review --approve --reason="<why>" <request ID>
    ```
 
-3. **Save the approved request, then use it.** Save it first: while the Beam
-   uses a request, Teleport does not let it read requests. Do this within
-   15 minutes of step 1; the approval window starts when the request is
-   created.
+   The request expires 15 minutes after the agent filed it, approved or not.
+   Nothing retries: if it expires, run step 1 again for a new request.
+
+3. **Use the approved request.** Run the two lines the agent printed at the
+   end of step 1. The first saves the request to `request.txt`, because
+   while the Beam uses a request, Teleport does not let it read requests:
 
    ```bash
-   ID=<request ID>
-   tsh request show $ID > request.txt
-   tsh login --request-id=$ID
+   tsh request show <request ID> > request.txt
+   tsh login --request-id=<request ID>
    ```
 
 4. **Apply.** HolmesGPT makes exactly the calls the reason lists, then checks
@@ -235,18 +237,20 @@ beside the broken one:
 kubectl apply -f demo/scenarios/disk-full.yaml
 ```
 
-Measured with `claude-sonnet-5` on k3s: each scenario ended healthy after one
-approved request, with the fix in the table. Runs on kind and Talos clusters
-gave the same fixes.
+Measured with `claude-sonnet-5` on the quickstart cluster, each scenario
+broken and fixed twice (12 runs): every investigation filed one request
+without asking, every apply made only the change in the request, and every
+workload ended healthy. The same scenarios on k3s and Talos clusters gave the
+same fixes.
 
 | Namespace | Investigate | Apply | The change it made |
 |---|---|---|---|
-| `demo-oomkill` | 54 s, 8 tool calls | 35 s, 5 tool calls | memory limit 128Mi → 256Mi |
-| `demo-image-pull` | 39 s, 7 tool calls | 36 s, 6 tool calls | image `nginx:1.27-alpine-broken` → `nginx:1.27-alpine` |
-| `demo-disk-full` | 46 s, 8 tool calls | 38 s, 5 tool calls | `sizeLimit` 16Mi → 128Mi |
-| `demo-bad-config` | 38 s, 7 tool calls | 37 s, 5 tool calls | `app-confg` → `app-config` |
-| `demo-readiness` | 46 s, 9 tool calls | 35 s, 5 tool calls | probe port 8080 → 80 |
-| `demo-pending` | 47 s, 10 tool calls | 32 s, 4 tool calls | CPU request `64` → `64m` |
+| `demo-oomkill` | 46–50 s, 10 tool calls | 30 s, 5 tool calls | memory limit 128Mi → 256Mi |
+| `demo-image-pull` | 41–43 s, 7–8 tool calls | 26–27 s, 4 tool calls | image `nginx:1.27-alpine-broken` → `nginx:1.27-alpine` |
+| `demo-disk-full` | 55–59 s, 11 tool calls | 31–33 s, 5 tool calls | `sizeLimit` 16Mi → 128Mi |
+| `demo-bad-config` | 38–45 s, 7–9 tool calls | 27–28 s, 4 tool calls | `app-confg` → `app-config` |
+| `demo-readiness` | 42–43 s, 7–9 tool calls | 31–33 s, 5 tool calls | probe port 8080 → 80 |
+| `demo-pending` | 51 s, 9–11 tool calls | 26–27 s, 4 tool calls | CPU request `64` → `64m` |
 
 ## Where to see what the agent did
 
@@ -273,11 +277,12 @@ server.
    one-time setting.
 3. **Choose the namespaces the agent may fix.** In quickstart step 4, create
    your namespaces and replace `-f demo/values.yaml` with
-   `--set 'remediateNamespaces={payments,checkout}'`. Skip the demo
-   namespaces unless you want the scenarios there too.
+   `--set 'remediateNamespaces={payments,checkout}'`. The install fails if a
+   listed namespace does not exist. Skip the demo namespaces unless you want
+   the scenarios there too.
 
-Then add the cluster to `agent/config.yaml`: uncomment the example under
-`mcp_servers` and put the cluster's name in all three places. Re-run
+Then add the cluster to `agent/clusters.yaml`: uncomment the example and put
+the cluster's name in all three places. Re-run
 `tsh phase apply -f beams/sre-agent.yaml`; Beams started afterwards can reach
 it.
 
@@ -359,9 +364,11 @@ an MCP app is what lets Teleport filter and record each tool call.
    ```
 
 2. Remove each cluster's app and what you installed in the cluster.
-   For the quickstart cluster, deleting it removes everything in it:
+   For the quickstart cluster, stop the Application Service first so it
+   leaves Teleport at once; deleting the cluster removes everything else:
 
    ```bash
+   helm uninstall teleport-sre-agent -n teleport-sre-agent
    tctl rm app/sre-mcp-demo
    kind delete cluster --name demo
    ```
@@ -420,7 +427,8 @@ Talos clusters.
 | `cluster/apiserver/authentication-config.yaml` | API server configuration for self-managed clusters |
 | `docs/kubernetes-trust.md` | Trusting Teleport's tokens on self-managed clusters, EKS, AKS and GKE |
 | `beams/sre-agent.yaml` | The Beams phase: HolmesGPT and `agent/` |
-| `agent/config.yaml` | HolmesGPT: one MCP server per cluster, the shell allow-list, toolsets off |
+| `agent/clusters.yaml` | The clusters the agent can reach: one MCP server each |
+| `agent/config.yaml` | HolmesGPT: the model, the skill, the shell allow-list, toolsets off |
 | `agent/model_list.yaml` | The model, through the Beams LLM Gateway |
 | `agent/skills/teleport-change-request/SKILL.md` | How the agent requests a change and applies an approved one |
 | `agent/holmesgpt.sh` | Raises HolmesGPT's per-command memory cap so `tsh` can run |

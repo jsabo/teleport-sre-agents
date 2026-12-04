@@ -8,8 +8,7 @@ cluster: ""
 teleportProxy: ""   # e.g. teleport.example.com
 
 # Namespaces the agent may change once a human approves a request. Create
-# them first: a namespace that does not exist yet is skipped until the next
-# `helm upgrade`.
+# them first: the install fails if one does not exist.
 remediateNamespaces: []
 
 # The Kubernetes groups your API server maps the Teleport roles to. They
@@ -22,4 +21,5 @@ remediateNamespaces: []
 readGroup: "teleport-oidc:sre-agent"
 writeGroup: "teleport-oidc:sre-agent-write"
 
-image: ghcr.io/containers/kubernetes-mcp-server:v0.1.3
+# Pinned by digest, so a moved tag cannot change what runs.
+image: ghcr.io/containers/kubernetes-mcp-server:v0.1.3@sha256:6347155616c49c78512114500688b50d275ddde7597b6a38cefe6f40a8c42c16

@@ -41,8 +41,16 @@ nothing else.
    Put every call you will make in the reason, one after another. The
    reviewer approves the reason, so name the field, the old value and the new
    value.
-5. **Stop.** Report the request ID and the reason. Do not wait, retry, file a
-   second request, or ask for any other role.
+5. **Stop.** Do not wait, retry, file a second request, or ask for any other
+   role. End your answer with the request ID, its `Access Expires` time from
+   the output, the reason, and these two lines with the ID filled in, for
+   the person to run once the request is approved. Keep them as two separate
+   lines:
+
+   ```
+   tsh request show <request ID> > request.txt
+   tsh login --request-id=<request ID>
+   ```
 
 ## Workflow: applying an approved request
 
@@ -55,7 +63,7 @@ You are given the approved request as an attached file.
 3. Make exactly the calls listed in its reason, in order. If one fails, stop
    and report the error; do not try a different change.
 4. Verify: read the workload again until it is healthy, or report that it
-   is not.
+   is not. To wait, just read again; the shell cannot run `sleep`.
 
 ## Rules
 

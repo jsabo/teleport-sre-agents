@@ -18,7 +18,6 @@ rules:
     resources: [pods]
     verbs: [get, list, delete]
 {{- range .Values.remediateNamespaces }}
-{{- if lookup "v1" "Namespace" "" . }}
 ---
 # Granted only while the caller's token carries an approved sre-agent-write.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -29,7 +28,6 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: sre-mcp-remediate}
 subjects:
   - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ $.Values.writeGroup | quote }}}
-{{- end }}
 {{- end }}
 ---
 # Reads: every caller holding the Teleport role sre-agent.

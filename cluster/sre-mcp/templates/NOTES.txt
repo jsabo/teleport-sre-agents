@@ -9,7 +9,7 @@ Token audience and Teleport app URI for this cluster:
 
 Namespaces the agent may change after approval:
 {{- range .Values.remediateNamespaces }}
-  {{ . }}{{ if not (lookup "v1" "Namespace" "" .) }}  (does not exist yet; skipped){{ end }}
+  {{ . }}
 {{- end }}
 {{- else }}
 

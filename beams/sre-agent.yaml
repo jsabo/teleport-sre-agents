@@ -4,7 +4,7 @@
 #   tsh phase apply -f beams/sre-agent.yaml
 #
 # sre-agent-tools installs HolmesGPT. sre-agent adds the configuration from
-# agent/, so changing a config file rebuilds only that layer.
+# agent/. Re-run the command after changing a file in agent/.
 version: v1
 metadata:
   name: sre-agent-tools
@@ -27,6 +27,8 @@ files:
     to: /opt/sre-agent/config.yaml
   - from: ../agent/model_list.yaml
     to: /etc/holmes/config/model_list.yaml
+  - from: ../agent/clusters.yaml
+    to: /etc/holmes/config/custom_toolset.yaml
   - from: ../agent/skills/teleport-change-request/SKILL.md
     to: /opt/sre-agent/skills/teleport-change-request/SKILL.md
   - from: ../agent/holmesgpt.sh
