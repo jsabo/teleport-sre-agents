@@ -1,0 +1,74 @@
+# The demo namespaces, one per failure, created by a cluster admin before the
+# sre-mcp chart is installed:
+#
+#   kubectl apply -f demo/namespaces.yaml
+#
+# Each namespace also lets the Teleport role sre-demo-operator (demo/roles.yaml)
+# break and watch the demo workloads through Teleport: its Kubernetes group
+# sre-demo-operator gets the built-in edit ClusterRole in that namespace only.
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-oomkill}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-oomkill}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-image-pull}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-image-pull}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-disk-full}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-disk-full}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-bad-config}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-bad-config}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-readiness}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-readiness}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: demo-pending}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sre-demo-operator, namespace: demo-pending}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: sre-demo-operator}

@@ -1,0 +1,25 @@
+# The demo presenter's role: break and watch the demo workloads through
+# Teleport, in the demo-* namespaces of the quickstart cluster only. Not part
+# of the SRE agent's access; give it to the people who run the demo.
+#
+#   tctl create -f demo/roles.yaml
+kind: role
+version: v8
+metadata:
+  name: sre-demo-operator
+  description: Break and watch the SRE agent demo workloads in the demo-* namespaces.
+spec:
+  allow:
+    # The quickstart cluster carries this label (README step 4).
+    kubernetes_labels:
+      sre-demo: enabled
+    # Bound to the built-in edit ClusterRole in each demo namespace
+    # (demo/namespaces.yaml).
+    kubernetes_groups: [sre-demo-operator]
+    kubernetes_resources:
+      - kind: '*'
+        api_group: '*'
+        namespace: 'demo-*'
+        name: '*'
+        verbs: ['*']
+  deny: {}

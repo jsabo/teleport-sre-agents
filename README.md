@@ -1,4 +1,4 @@
-# Let an AI agent fix Kubernetes, with a person approving every change
+# Let an AI agent in a Teleport Beam fix Kubernetes, with a person approving every change
 
 [HolmesGPT](https://github.com/HolmesGPT/holmesgpt), an open source SRE
 agent, runs in a [Teleport Beam](https://www.beams.run/docs/), a short-lived
@@ -16,8 +16,9 @@ Kubernetes RBAC, and HolmesGPT configuration. There is no custom code.
 
 ## What you'll see
 
-1. You break a workload with `kubectl apply`: a container killed for using
-   too much memory, a volume that fills up, a typo in a ConfigMap name.
+1. You break a workload with `kubectl apply`, through Teleport: a container
+   killed for using too much memory, a volume that fills up, a typo in a
+   ConfigMap name.
 2. The agent, in a Beam, reads the cluster through Teleport and works out the
    root cause.
 3. It files a Teleport Access Request that names the exact change: the
@@ -61,8 +62,8 @@ You need:
 ### 1. Get the repository and set two variables
 
 ```bash
-git clone https://github.com/jsabo/teleport-sre-agents.git
-cd teleport-sre-agents
+git clone https://github.com/jsabo/teleport-sre-agents-beams.git
+cd teleport-sre-agents-beams
 PROXY=<your tenant>      # for example example.beams.run
 CLUSTER=demo
 ```
@@ -73,6 +74,7 @@ Run every command below from this directory, in this shell.
 
 ```bash
 tctl create -f teleport/roles.yaml
+tctl create -f demo/roles.yaml
 ```
 
 | Role | Give it to |
@@ -80,14 +82,15 @@ tctl create -f teleport/roles.yaml
 | `sre-agent` | everyone who starts agent Beams: you can give a Beam only roles you hold |
 | `sre-agent-approver` | the people who approve changes |
 | `sre-agent-write` | nobody: only an approved request grants it |
+| `sre-demo-operator` | the people who run the demo: break and watch the demo workloads through Teleport |
 
-Add `sre-agent` and `sre-agent-approver` to yourself. For a local user
+Add `sre-agent`, `sre-agent-approver` and `sre-demo-operator` to yourself. For a local user
 (password or passkey), this keeps your other roles:
 
 ```bash
 me=$(tsh status --format=json | jq -r .active.username)
 roles=$(tctl get "users/$me" --format=json | jq -r '.[0].spec.roles | join(",")')
-tctl users update "$me" --set-roles="$roles,sre-agent,sre-agent-approver"
+tctl users update "$me" --set-roles="$roles,sre-agent,sre-agent-approver,sre-demo-operator"
 ```
 
 With SSO, map the roles in your identity provider instead. Then sign out and
@@ -104,42 +107,46 @@ sed "s/TELEPORT_PROXY/$PROXY/" demo/kind.yaml | kind create cluster --config=-
 ```
 
 Its API server already trusts Teleport's tokens for the app `sre-mcp-demo`.
-`kubectl` now points at it (context `kind-demo`).
+The install steps use kind's admin context, `kind-demo`; you run the demo
+itself through Teleport.
 
 ### 4. Connect the cluster to Teleport
 
 Create the namespaces the agent may fix and install the MCP server:
 
 ```bash
-kubectl apply -f demo/scenarios/00-namespaces.yaml
-helm upgrade --install sre-mcp cluster/sre-mcp \
+kubectl --context kind-demo apply -f demo/namespaces.yaml
+helm upgrade --install sre-mcp cluster/sre-mcp --kube-context kind-demo \
   --namespace sre-mcp --create-namespace \
   --set cluster=$CLUSTER --set teleportProxy=$PROXY \
   -f demo/values.yaml
 ```
 
-Run a Teleport Application Service in the cluster. It joins with a token
-that expires after 15 minutes, opens a tunnel out to Teleport, and needs no
-Kubernetes permissions:
+Run a Teleport agent in the cluster. Its Application Service serves the
+agent's MCP app; its Kubernetes Service lets people reach the cluster through
+Teleport. It joins with a token that expires after 15 minutes and opens a
+tunnel out to Teleport:
 
 ```bash
 helm repo add teleport https://charts.releases.teleport.dev && helm repo update
-token=$(tctl tokens add --type=app --ttl=15m --format=text)
+token=$(tctl tokens add --type=kube,app --ttl=15m --format=text)
 helm install teleport-sre-agent teleport/teleport-kube-agent --version 19.0.1 \
-  --namespace teleport-sre-agent --create-namespace \
-  --set roles=app --set proxyAddr=$PROXY:443 --set authToken="$token" \
+  --kube-context kind-demo --namespace teleport-sre-agent --create-namespace \
+  --set 'roles=kube\,app' --set proxyAddr=$PROXY:443 --set authToken="$token" \
+  --set kubeClusterName=$CLUSTER --set labels.sre-demo=enabled \
   --set "appResources[0].labels.mcp-cluster=$CLUSTER"
 ```
 
-Register the app and check it:
+Register the app and check both:
 
 ```bash
 sed "s/KUBE_CLUSTER/$CLUSTER/g" cluster/mcp-app.yaml | tctl create
 tsh mcp ls
+tsh kube ls
 ```
 
-`sre-mcp-demo` is listed. Its Allowed Tools column shows your own roles'
-tools, not the agent's.
+`sre-mcp-demo` is listed as an MCP server; its Allowed Tools column shows your
+own roles' tools, not the agent's. `demo` is listed as a Kubernetes cluster.
 
 ### 5. Build the Beam image
 
@@ -152,72 +159,9 @@ installs HolmesGPT on the default Beams image, and `sre-agent` adds
 `agent/`. It takes about 2½ minutes. `agent/clusters.yaml` already lists the
 `demo` cluster.
 
-## Run the demo
-
-Break all six demo workloads:
-
-```bash
-kubectl apply -f demo/scenarios/
-```
-
-Start a Beam that holds only `sre-agent`. The command opens a shell in it:
-
-```bash
-tsh beams add --phase=sre-agent --roles=sre-agent --no-share-connected-accounts
-```
-
-In the Beam:
-
-1. **Investigate.** HolmesGPT reads the cluster, works out the root cause,
-   files one access request listing the exact changes, and stops. It ends
-   with the request ID, when the request expires, and the command for
-   step 3.
-
-   ```bash
-   holmes ask -n --refresh-toolsets "Find what is broken in namespace demo-disk-full on cluster demo and file an access request for the fix."
-   ```
-
-2. **Approve.** In the Web UI, open Access Requests, read the reason, and
-   approve it. Or, on your own machine:
-
-   ```bash
-   tsh request review --approve --reason="<why>" <request ID>
-   ```
-
-   The request expires 15 minutes after the agent filed it, approved or not.
-   Nothing retries: if it expires, run step 1 again for a new request.
-
-3. **Use the approved request.** Run the two lines the agent printed at the
-   end of step 1. The first saves the request to `request.txt`, because
-   while the Beam uses a request, Teleport does not let it read requests:
-
-   ```bash
-   tsh request show <request ID> > request.txt
-   tsh login --request-id=<request ID>
-   ```
-
-4. **Apply.** HolmesGPT makes exactly the calls the reason lists, then checks
-   that the workload is healthy.
-
-   ```bash
-   holmes ask -n --refresh-toolsets --file request.txt "This access request was approved. Apply it."
-   ```
-
-5. **Return to read-only.** `tsh login` gives the Beam a fresh certificate;
-   without it, `tsh` stops working when the request expires.
-
-   ```bash
-   tsh request drop
-   tsh login
-   ```
-
-Repeat from step 1 with another namespace. To watch a fix land, run
-`kubectl -n demo-disk-full get pods -w` on your machine. When you are done,
-`exit` and remove the Beam with `tsh beams rm <beam>`.
-
 ## Demo scenarios
 
-Each demo namespace holds one common failure:
+Each demo namespace holds one common failure. Any of them works for the demo:
 
 | Namespace | What you see | Root cause | The fix the agent requests |
 |---|---|---|---|
@@ -228,29 +172,129 @@ Each demo namespace holds one common failure:
 | `demo-readiness` | Running but 0/1 Ready; the Service has no endpoints | the readiness probe checks port 8080, nginx listens on 80 | point the probe at port 80 |
 | `demo-pending` | Pending, FailedScheduling: Insufficient cpu | requests 64 CPUs | lower the CPU request |
 
-**Break one again** after the agent fixed it, as many times as you like.
-Applying the file restores the broken spec, and because the Deployments use
-the `Recreate` strategy, the fixed pod is replaced rather than kept running
-beside the broken one:
-
-```bash
-kubectl apply -f demo/scenarios/disk-full.yaml
-```
-
-Measured with `claude-sonnet-5` on the quickstart cluster, each scenario
-broken and fixed twice (12 runs): every investigation filed one request
-without asking, every apply made only the change in the request, and every
-workload ended healthy. The same scenarios on k3s and Talos clusters gave the
-same fixes.
+Each one takes the agent about a minute to investigate and about 30 seconds
+to fix. Measured with `claude-sonnet-5` on the quickstart cluster, each
+scenario broken and fixed three times (18 runs): every investigation filed one
+request without asking, every fix made only the change in the request, and
+every workload ended healthy. The same scenarios on k3s and Talos clusters
+gave the same fixes.
 
 | Namespace | Investigate | Apply | The change it made |
 |---|---|---|---|
-| `demo-oomkill` | 46–50 s, 10 tool calls | 30 s, 5 tool calls | memory limit 128Mi → 256Mi |
-| `demo-image-pull` | 41–43 s, 7–8 tool calls | 26–27 s, 4 tool calls | image `nginx:1.27-alpine-broken` → `nginx:1.27-alpine` |
-| `demo-disk-full` | 55–59 s, 11 tool calls | 31–33 s, 5 tool calls | `sizeLimit` 16Mi → 128Mi |
-| `demo-bad-config` | 38–45 s, 7–9 tool calls | 27–28 s, 4 tool calls | `app-confg` → `app-config` |
-| `demo-readiness` | 42–43 s, 7–9 tool calls | 31–33 s, 5 tool calls | probe port 8080 → 80 |
-| `demo-pending` | 51 s, 9–11 tool calls | 26–27 s, 4 tool calls | CPU request `64` → `64m` |
+| `demo-oomkill` | 46–51 s, 10 tool calls | 30–32 s, 5 tool calls | memory limit 128Mi → 256Mi |
+| `demo-image-pull` | 35–43 s, 6–8 tool calls | 26–30 s, 4–5 tool calls | image `nginx:1.27-alpine-broken` → `nginx:1.27-alpine` |
+| `demo-disk-full` | 42–59 s, 7–11 tool calls | 31–33 s, 5 tool calls | `sizeLimit` 16Mi → 128Mi |
+| `demo-bad-config` | 38–45 s, 7–9 tool calls | 27–30 s, 4–5 tool calls | `app-confg` → `app-config` |
+| `demo-readiness` | 41–43 s, 7–9 tool calls | 31–33 s, 5 tool calls | probe port 8080 → 80 |
+| `demo-pending` | 50–51 s, 9–11 tool calls | 26–29 s, 4 tool calls | CPU request `64` → `64m` |
+
+## Run the demo
+
+Keep three windows open:
+
+| Window | What it shows |
+|---|---|
+| A terminal on your machine | the broken pods, then the fix landing |
+| A shell in the Beam | HolmesGPT at work |
+| The Teleport Web UI | the request to approve, then the Audit Log |
+
+1. **Break the workloads.** On your machine, sign in to the demo cluster
+   through Teleport, break all six, and watch one. Your `kubectl` commands go
+   through Teleport as you, and each one is in the audit log:
+
+   ```bash
+   tsh kube login demo
+   kubectl apply -f demo/scenarios/
+   kubectl -n demo-disk-full get pods -w
+   ```
+
+   Watch one namespace at a time: `sre-demo-operator` reaches only the
+   `demo-*` namespaces, so `kubectl get pods -A` is refused.
+
+2. **Start a Beam.** On your machine, in a second terminal:
+
+   ```bash
+   tsh beams add --phase=sre-agent --roles=sre-agent --no-share-connected-accounts
+   ```
+
+   This creates a Beam from the phase and opens a shell in it. The Beam
+   holds only `sre-agent`, none of your other roles, and none of your
+   connected accounts such as GitHub. If you close the shell, `tsh beams ls`
+   lists your Beams and `tsh beams ssh <beam>` opens a new one.
+
+3. **Investigate.** In the Beam. To use another scenario, replace
+   `demo-disk-full` with a namespace from the table above:
+
+   ```bash
+   holmes ask -n --refresh-toolsets "Find what is broken in namespace demo-disk-full on cluster demo and file an access request for the fix."
+   ```
+
+   HolmesGPT reads the cluster, works out the root cause, files one access
+   request listing the exact changes, and stops. The wording varies from run
+   to run, but it always ends with the request ID, when the request expires,
+   the reason, and the two lines for step 5:
+
+   ```text
+   Fix filed as Teleport access request:
+
+    • Request ID: <request ID>
+    • Access Expires: Fri, 04 Dec 2026 13:54:36 UTC
+    • Reason: increase spec.template.spec.volumes[name=cache].emptyDir.sizeLimit on
+      Deployment demo-disk-full/search from 16Mi to 128Mi
+
+   Once approved, run:
+
+    tsh request show <request ID> > request.txt
+    tsh login --request-id=<request ID>
+   ```
+
+4. **Approve.** In the Web UI, open Access Requests, read the reason, and
+   approve it. Or, on your machine:
+
+   ```bash
+   tsh request review --approve --reason="<why>" <request ID>
+   ```
+
+   The request expires 15 minutes after the agent filed it, approved or not.
+   Nothing retries: if it expires, run step 3 again for a new request.
+
+5. **Use the approved request.** In the Beam, run the two lines the agent
+   printed. The first saves the request to `request.txt`, because while the
+   Beam uses a request, Teleport does not let it read requests:
+
+   ```bash
+   tsh request show <request ID> > request.txt
+   tsh login --request-id=<request ID>
+   ```
+
+6. **Apply.** In the Beam. HolmesGPT makes exactly the calls the reason
+   lists, then checks that the workload is healthy. Your terminal shows the
+   new pod start and turn Ready:
+
+   ```bash
+   holmes ask -n --refresh-toolsets --file request.txt "This access request was approved. Apply it."
+   ```
+
+7. **Return to read-only.** In the Beam. `tsh login` gives the Beam a fresh
+   certificate; without it, `tsh` stops working when the request expires:
+
+   ```bash
+   tsh request drop
+   tsh login
+   ```
+
+Repeat from step 3 with another namespace.
+
+**Reset for the next demo.** On your machine, apply the scenarios again, all
+of them or one file, as often as you like. Applying a file restores the
+broken spec, and because the Deployments use the `Recreate` strategy, the
+fixed pod is replaced rather than kept running beside the broken one:
+
+```bash
+kubectl apply -f demo/scenarios/
+```
+
+When you are done, `exit` the Beam and remove it with `tsh beams rm <beam>`.
 
 ## Where to see what the agent did
 
@@ -259,11 +303,12 @@ same fixes.
 | Every tool call, its arguments, and whether it was allowed | Web UI: Audit Log, MCP events |
 | Each request, its reason, and who reviewed it | Web UI: Access Requests, and the Audit Log |
 | A summary of the session, with anything risky flagged | Web UI: Audit, Session Recordings ([Agentic Session Summaries](https://www.beams.run/docs/security/agentic-session-summaries/)) |
-| Each Kubernetes API call | the cluster's API audit log, if enabled, as `teleport-oidc:bot-beam-<id>` |
+| Your own `kubectl` commands, such as breaking a workload | Web UI: Audit Log, Kubernetes request events |
+| Each Kubernetes API call the agent makes | the cluster's API audit log, if enabled, as `teleport-oidc:bot-beam-<id>` |
 
 ## Use your own cluster
 
-The steps are the same as the quickstart, with three differences. You need
+The steps are the same as the quickstart, with four differences. You need
 admin `kubectl` access and the ability to configure the cluster's API
 server.
 
@@ -278,8 +323,13 @@ server.
 3. **Choose the namespaces the agent may fix.** In quickstart step 4, create
    your namespaces and replace `-f demo/values.yaml` with
    `--set 'remediateNamespaces={payments,checkout}'`. The install fails if a
-   listed namespace does not exist. Skip the demo namespaces unless you want
-   the scenarios there too.
+   listed namespace does not exist. Skip `demo/namespaces.yaml` unless you
+   want the scenarios there too.
+4. **Serve only the app.** In quickstart step 4, use your cluster's context
+   instead of `kind-demo`, create the token with `--type=app`, and install
+   the agent with `--set roles=app`, without `kubeClusterName` and `labels`.
+   Your cluster is usually already in Teleport Kubernetes Access, and a
+   second Kubernetes Service under the same name would conflict with it.
 
 Then add the cluster to `agent/clusters.yaml`: uncomment the example and put
 the cluster's name in all three places. Re-run
@@ -344,13 +394,14 @@ an MCP app is what lets Teleport filter and record each tool call.
 
 | Symptom | Cause and fix |
 |---|---|
-| `invalid access request "<id>"` from `tsh login --request-id` | the request expired, 15 minutes after it was created. Start again from step 1. |
+| `invalid access request "<id>"` from `tsh login --request-id` | the request expired, 15 minutes after it was created. Start again from step 3 of Run the demo. |
 | `ERROR: Active profile expired.` in the Beam | a dropped or expired request left `tsh` on its certificate. Run `tsh login`. |
-| HolmesGPT says the write tools are missing | the request is not approved, or step 3 was skipped. Check with the reviewer, then run step 3. |
+| HolmesGPT says the write tools are missing | the request is not approved, or step 5 of Run the demo was skipped. Check with the reviewer, then run step 5. |
 | `'dict' object has no attribute 'builtin_allowlist'` | a HolmesGPT 0.49.0 bug; add `--refresh-toolsets` to `holmes ask`. |
 | A tool call fails with 401 | the API server does not accept the token: check the API server trust, and that the Application Service is v19. |
 | A tool call fails with 403 naming `teleport-oidc:bot-beam-<id>` | Kubernetes RBAC refused it: a namespace not in `remediateNamespaces`, or a Secret. |
-| `sre-mcp-<cluster>` missing from `tsh mcp ls` | no Application Service serves it: check the `teleport-sre-agent` pod and its `mcp-cluster` label. With kind, the machine running it must be awake. |
+| `sre-mcp-<cluster>` missing from `tsh mcp ls`, or `demo` missing from `tsh kube ls` | no Teleport agent serves it: check the `teleport-sre-agent` pod and its `mcp-cluster` label. With kind, the machine running it must be awake. |
+| Your own `kubectl` returns Forbidden | `sre-demo-operator` reaches only the `demo-*` namespaces, one at a time; `-A` and other namespaces are refused. For admin work on the quickstart cluster, add `--context kind-demo`. |
 
 ## Uninstall
 
@@ -368,7 +419,7 @@ an MCP app is what lets Teleport filter and record each tool call.
    leaves Teleport at once; deleting the cluster removes everything else:
 
    ```bash
-   helm uninstall teleport-sre-agent -n teleport-sre-agent
+   helm uninstall teleport-sre-agent -n teleport-sre-agent --kube-context kind-demo
    tctl rm app/sre-mcp-demo
    kind delete cluster --name demo
    ```
@@ -380,7 +431,7 @@ an MCP app is what lets Teleport filter and record each tool call.
    helm uninstall teleport-sre-agent -n teleport-sre-agent
    helm uninstall sre-mcp -n sre-mcp
    kubectl delete namespace sre-mcp teleport-sre-agent
-   kubectl delete -f demo/scenarios/   # if you installed the scenarios
+   kubectl delete -f demo/scenarios/ -f demo/namespaces.yaml   # if you installed the scenarios
    ```
 
    Then undo the API server setting from
@@ -394,6 +445,7 @@ an MCP app is what lets Teleport filter and record each tool call.
    tctl rm role/sre-agent-write
    tctl rm role/sre-agent-approver
    tctl rm role/sre-agent
+   tctl rm role/sre-demo-operator
    ```
 
 ## Limits
@@ -433,5 +485,7 @@ Talos clusters.
 | `agent/skills/teleport-change-request/SKILL.md` | How the agent requests a change and applies an approved one |
 | `agent/holmesgpt.sh` | Raises HolmesGPT's per-command memory cap so `tsh` can run |
 | `demo/kind.yaml` | The quickstart cluster, with its API server trusting Teleport |
-| `demo/scenarios/` | The demo namespaces and six broken workloads, one file each |
+| `demo/namespaces.yaml` | The six demo namespaces, each opened to the demo presenter's role |
+| `demo/roles.yaml` | Role `sre-demo-operator`: break and watch the demo workloads through Teleport |
+| `demo/scenarios/` | The six broken workloads, one file each |
 | `demo/values.yaml` | Chart values that open the demo namespaces to approved changes |
