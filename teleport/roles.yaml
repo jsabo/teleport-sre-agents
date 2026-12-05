@@ -1,7 +1,7 @@
 # Roles for SRE agents. Apply with: tctl create -f teleport/roles.yaml
 #
 # sre-agent          held by the agent: read tools on every cluster's sre-mcp
-#                    app, the LLM Gateway, and the right to request
+#                    app, the LLM proxy apps, and the right to request
 #                    sre-agent-write.
 # sre-agent-write    the write tools on one cluster's sre-mcp app. Never held
 #                    standing; requested per change and approved by a human.
@@ -13,9 +13,9 @@ metadata:
   description: Read tools on the SRE agents' Kubernetes MCP servers, plus the right to request sre-agent-write.
 spec:
   allow:
-    # The sre-mcp apps, and the LLM Gateway. Nothing else in App Access.
+    # The sre-mcp apps, and the LLM proxy apps. Nothing else in App Access.
     app_labels_expression: >-
-      labels["teleport.internal/beams/app-type"] == "llm" ||
+      labels["teleport.internal/app-sub-kind"] == "llm" ||
       (labels["sre-agent"] == "enabled" && labels["teleport.internal/app-sub-kind"] == "mcp")
     mcp:
       tools:
@@ -31,7 +31,7 @@ spec:
         - resources_list
     request:
       search_as_roles: [sre-agent-write]
-      max_duration: 15m
+      max_duration: 30m
       reason:
         mode: required
   deny: {}

@@ -14,6 +14,10 @@ Kubernetes RBAC, and HolmesGPT configuration. There is no custom code.
 
 **Don't have Beams yet?** [Try it free](https://www.beams.run/signup.html).
 
+**Want it to run unattended?** [teleport-sre-agents-k8s](https://github.com/jsabo/teleport-sre-agents-k8s)
+runs the same agent in Kubernetes on a schedule, as a Teleport bot: it finds
+problems and files the requests by itself, and a person only approves.
+
 ## What you'll see
 
 1. You break a workload with `kubectl apply`, through Teleport: a container
